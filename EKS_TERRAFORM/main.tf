@@ -367,7 +367,7 @@ resource "aws_eks_node_group" "eks_node_group" {
 
   # EC2 Instance Configuration
 
-  instance_types = ["t3.micro"]
+  instance_types = ["t3.small"]
 
   # Worker Node Scaling Configuration
 

@@ -6,17 +6,11 @@ metadata:
     app: netflix-app
 spec:
   type: LoadBalancer
-  ports:
-  - port: 80
-    targetPort: 80
-<<<<<<< HEAD
-<<<<<<< HEAD
-    
-=======
-   
->>>>>>> d5f6ced (update service.yml)
-=======
-    nodeport: 30007 
->>>>>>> aeeac8e (update)
   selector:
     app: netflix-app
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 80
+      nodePort: 30007
+

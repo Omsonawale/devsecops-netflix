@@ -1,0 +1,99 @@
+pipeline {
+    agent any
+
+    tools {
+        nodejs 'NodeJs'
+    }
+
+    environment {
+        AWS_DEFAULT_REGION = "ap-southeast-2"
+        EKS_CLUSTER_NAME   = "EKS_CLUSTER"
+        K8s_NAMESPACE      = "netflix"
+        K8S_DEPLOYMENT     = "netflix-app"
+        K8S_CONTAINER      = "netflix-app"
+        ECR_IMAGE          = "public.ecr.aws/o5h6f1a0/netflix@sha256:20776118f5d0f723de90ccc722ee214a41e5f067ce0e0775a6c3cab6340a25e3"
+    }
+    
+     stages {
+        stage('Clean Workspace') {
+            steps {
+                cleanWs()
+                echo 'Clean Workspace completed..................**'
+            }
+        }
+             stage('Clone Kubernetes Manifests') {
+            steps {
+                git url: "https://github.com/Omsonawale/devsecops-netflix.git", branch: "main"
+                echo 'Manifests cloned successfully..................!*'
+            }
+        }
+        stage('Connect to Amazon EKS') {
+            steps {
+              withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', credentialsId: 'aws-creds']]) {
+                    sh '''
+                        aws sts get-caller-identity
+                        
+                        aws eks update-kubeconfig --region $AWS_DEFAULT_REGION --name $EKS_CLUSTER_NAME
+                        
+                        kubectl get nodes
+                    '''
+              }
+            }
+        }
+        stage('Deploy Application to EKS') {
+            steps {
+                 withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', credentialsId: 'aws-creds']]) {
+                dir('Kubernetes'){
+                    sh '''
+                        
+                        kubectl apply -f deployment.yml --namespace=netflix
+                        
+                        kubectl apply -f service.yml --namespace=netflix
+                        
+                        kubectl set image \
+                        deployment/$K8S_DEPLOYMENT \
+                        $K8S_CONTAINER=$ECR_IMAGE \
+                        --namespace=$K8s_NAMESPACE
+                        
+                         kubectl rollout status deployment/netflix-app --namespace=netflix --timeout=180s
+
+                    '''
+                }
+                }
+            }
+        }
+        
+        stage('verify EKS Deployment'){
+            steps{
+                withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', credentialsId: 'aws-creds']]) {
+                sh'''
+                echo "Checking EKS Nodes"
+                kubectl get nodes
+                
+                echo "Checking Deployment..."
+                kubectl get deployment \
+                --namespace=$K8s_NAMESPACE
+                
+                echo "Checking Pods...."
+                kubectl get pods \
+                --namespace=$K8s_NAMESPACE -o wide
+                '''
+                }
+            }
+        }
+        
+        }
+         post {
+        success {
+            echo 'Netflix Application Successfully Deployed to Amazon EKS!'
+            
+        }
+        failure {
+            echo 'Pipeline Fails Please check jenkins console Output'
+        }
+        always{
+            cleanWs()
+        }
+    }
+     }
+

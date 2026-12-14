@@ -1,0 +1,109 @@
+pipeline {
+    agent any
+    
+    tools{
+        nodejs 'NodeJs'
+    }
+    environment{
+        AWS_DEFAULT_REGION= "us-east-1"
+        AWS_ACCOUNT_ID= "433449445380"
+        ECR_REPOSITORY= "netflix"
+        IMAGE_TAG= "1.0.${BUILD_NUMBER}"
+        ECR_URI = "public.ecr.aws/o5h6f1a0/netflix"
+        SONAR_HOME= tool "SonarScanner"
+        }
+
+    stages {
+        stage('Clean Workspace'){
+            steps{
+                cleanWs()
+                echo 'Clean Workspace completed..................**'
+            }
+        }
+        
+        stage('Code clon from Github') {
+            steps {
+                git url: "https://github.com/Omsonawale/devsecops-netflix.git", branch: "main" 
+                echo 'Code clone completed..................!*'
+            }
+        }
+        
+        stage('install Depandancies'){
+            steps{
+                sh'''
+                npm install -g yarn
+                yarn install
+                '''
+                }
+        }
+        
+        
+        stage('SonarQube Quality Analysis') {
+            steps {
+                withSonarQubeEnv("sonar-server"){
+                    sh "$SONAR_HOME/bin/sonar-scanner -Dsonar.projectName=Netflix -Dsonar.projectKey=netflix -Dsonar.sources=src "
+                }
+                echo 'Sonar Scan Completed..................*'
+            }
+        }
+               stage('Quality Gate') {
+            steps {
+                timeout(time: 5, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+
+        
+        stage('Authenticate with Amazon ECR') {
+            steps {
+                withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', credentialsId: 'aws-creds']]) {
+                    sh '''
+                       aws ecr-public get-login-password --region ${AWS_DEFAULT_REGION} | docker login --username AWS --password-stdin public.ecr.aws
+                    '''
+                }
+        }
+    }
+    stage('Build TAG and Push to ECR ') {
+            steps {
+                 withCredentials([string(credentialsId: 'TMDB_V3_API_KEY', variable: 'TMDB_KEY')]) {
+             sh'''
+               
+                echo 'Building image..................**'
+                
+                docker build -t netflix .
+                  echo 'Building image with TMDB API Key..................**'
+                docker build --no-cache --build-arg TMDB_V3_API_KEY=${TMDB_KEY} -t netflix:latest .
+                docker tag netflix:latest ${ECR_URI}:${IMAGE_TAG}
+                echo 'Tagging image with  latest...' 
+               
+                docker tag netflix:latest ${ECR_URI}:latest  
+                
+                echo "Pushing images to ECR..........>>>>>>"
+               docker push ${ECR_URI}:${IMAGE_TAG}
+                docker push ${ECR_URI}:latest
+                
+                
+                echo 'Build  and Tagging Completed..................**'
+                '''
+                 }
+            }
+        }
+         stage('Scan Latest Docker Image using Trivy') {
+            steps {
+                echo 'Scanning image using Trivy..................**'
+                sh "trivy image ${ECR_URI}:latest"
+                echo 'Scanning image using Trivy Completed..................**'
+            }
+        }
+    } 
+    post {
+        success {
+            echo 'CI Pipeline succeeded! Triggering CD Pipeline...'
+            build job: 'Netflix-CD', wait: false
+        }
+        failure {
+            echo 'CI Pipeline failed! Skipping CD deployment.'
+        }
+    }
+}

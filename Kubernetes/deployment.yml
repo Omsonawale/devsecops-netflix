@@ -16,6 +16,7 @@ spec:
     spec:
       containers:
       - name: netflix-app
-        image: public.ecr.aws/o5h6f1a0/netflix@sha256:8716b90d50593b245b95c6405643ab1096268a5009da754b0fe56eef4276d3a1
+        image: public.ecr.aws/o5h6f1a0/netflix:latest
+        imagePullPolicy: Always
         ports:
-        - containerPort: 80
+        - containerPort: 80 

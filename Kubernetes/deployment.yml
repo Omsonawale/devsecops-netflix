@@ -16,7 +16,9 @@ spec:
     spec:
       containers:
       - name: netflix-app
-        image: 433449445380.dkr.ecr.ap-southeast-2.amazonaws.com/netflix1:latest
+        image:433449445380.dkr.ecr.ap-southeast-2.amazonaws.com/netflix1433449445380.dkr.ecr.ap-southeast-2.amazonaws.com/netflix1
+        imagePullPolicy: Always
+        image: amazonaws.com
         imagePullPolicy: Always
         ports:
         - containerPort: 80 
